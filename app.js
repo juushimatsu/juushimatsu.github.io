@@ -610,7 +610,7 @@ async function initCosmicBio() {
 
   const giantPos = new THREE.Vector3(-8.85, -0.1, -4.5);
   const giantRadius = 6.8;
-  const giantSunDir = new THREE.Vector3(0.96, 0.14, 0.22).normalize();
+  const giantSunDir = new THREE.Vector3(0.94, 0.16, -0.28).normalize();
 
   // Ориентация кольца гиганта строго по дуге слева
   const ringSystem = new THREE.Group();
