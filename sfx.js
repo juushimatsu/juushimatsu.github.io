@@ -515,7 +515,7 @@
       src.start(now, Math.random() * 1.5, 0.065);
     }
 
-    // Сгорание осколка в плотных слоях атмосферы газового гиганта + далёкий хлопок
+    // Сгорание осколка в плотных слоях атмосферы газового гиганта (гиперзвуковой плазменный вход + гул)
     playAtmosphereBurn(pan = -0.65) {
       if (!this.enabled || !this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
       const perfNow = performance.now();
@@ -527,15 +527,15 @@
       panner.connect(this.masterBus);
       panner.connect(this.reverbBus);
 
-      // Слой 1: Шипящий плазменный вход в атмосферу (1800Hz -> 620Hz за 0.65с)
+      // Слой 1: Шипящий плазменный вход в атмосферу (2600Hz -> 900Hz за 0.65с)
       const hiss = this.ctx.createBufferSource();
       hiss.buffer = this.noiseBuffer;
 
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.Q.value = 2.2;
-      bp.frequency.setValueAtTime(1800, now);
-      bp.frequency.exponentialRampToValueAtTime(620, now + 0.65);
+      bp.Q.value = 2.4;
+      bp.frequency.setValueAtTime(2600, now);
+      bp.frequency.exponentialRampToValueAtTime(900, now + 0.65);
 
       const hGain = this.ctx.createGain();
       hGain.gain.setValueAtTime(0.001, now);
@@ -547,34 +547,68 @@
       hGain.connect(panner);
       hiss.start(now, Math.random() * 0.8, 0.72);
 
-      // Слой 2: Мягкий далёкий хлопок разрушения болида в верхних облаках (+0.48с)
-      const tPop = now + 0.48;
+      // Слой 2: Глубокий аэродинамический гул ударной волны болида (240Hz -> 95Hz)
+      const rumble = this.ctx.createBufferSource();
+      rumble.buffer = this.noiseBuffer;
+
+      const rLp = this.ctx.createBiquadFilter();
+      rLp.type = 'lowpass';
+      rLp.Q.value = 1.6;
+      rLp.frequency.setValueAtTime(240, now);
+      rLp.frequency.exponentialRampToValueAtTime(95, now + 0.65);
+
+      const rGain = this.ctx.createGain();
+      rGain.gain.setValueAtTime(0.001, now);
+      rGain.gain.linearRampToValueAtTime(0.14, now + 0.12);
+      rGain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+
+      rumble.connect(rLp);
+      rLp.connect(rGain);
+      rGain.connect(panner);
+      rumble.start(now, Math.random() * 1.1, 0.72);
+    }
+
+    // Приглушённый стратосферный хлопок в момент финального разрушения болида над облаками
+    playAirburstPop(pan = -0.65) {
+      if (!this.enabled || !this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
+      const perfNow = performance.now();
+      if (this._lastAirburstTime && perfNow - this._lastAirburstTime < 140) return;
+      this._lastAirburstTime = perfNow;
+
+      const now = this.ctx.currentTime;
+      const panner = this._createPanner(pan);
+      panner.connect(this.masterBus);
+      panner.connect(this.reverbBus);
+
       const popSub = this.ctx.createOscillator();
       popSub.type = 'sine';
-      popSub.frequency.setValueAtTime(90, tPop);
-      popSub.frequency.exponentialRampToValueAtTime(32, tPop + 0.16);
+      popSub.frequency.setValueAtTime(110, now);
+      popSub.frequency.exponentialRampToValueAtTime(28, now + 0.18);
 
       const popGain = this.ctx.createGain();
-      popGain.gain.setValueAtTime(0.14, tPop);
-      popGain.gain.exponentialRampToValueAtTime(0.001, tPop + 0.18);
+      popGain.gain.setValueAtTime(0.18, now);
+      popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
 
       popSub.connect(popGain);
       popGain.connect(panner);
-      popSub.start(tPop);
-      popSub.stop(tPop + 0.2);
+      popSub.start(now);
+      popSub.stop(now + 0.22);
 
       const popPuff = this.ctx.createBufferSource();
       popPuff.buffer = this.noiseBuffer;
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(520, tPop);
+      lp.frequency.setValueAtTime(640, now);
+      lp.frequency.exponentialRampToValueAtTime(140, now + 0.18);
+
       const pfGain = this.ctx.createGain();
-      pfGain.gain.setValueAtTime(0.09, tPop);
-      pfGain.gain.exponentialRampToValueAtTime(0.001, tPop + 0.18);
+      pfGain.gain.setValueAtTime(0.12, now);
+      pfGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
       popPuff.connect(lp);
       lp.connect(pfGain);
       pfGain.connect(panner);
-      popPuff.start(tPop, Math.random() * 1.2, 0.2);
+      popPuff.start(now, Math.random() * 1.2, 0.22);
     }
   }
 

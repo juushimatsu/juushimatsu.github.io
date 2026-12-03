@@ -661,6 +661,10 @@ async function initCosmicBio() {
   explosionLight.position.copy(moonCenter).add(new THREE.Vector3(0, 0, 1.8));
   scene.add(explosionLight);
 
+  // Динамический свет горящих в атмосфере гиганта болидов (освещает облака под собой)
+  const burnLight = new THREE.PointLight('#ff9a42', 0, 12, 1.8);
+  scene.add(burnLight);
+
   const activeAsteroids = [];
   const anamorphicFlares = [];
   const shockwaveRings = [];
@@ -669,6 +673,7 @@ async function initCosmicBio() {
   const detachedChunks = [];
   const socialShards = [];
   const microDebris = [];
+  let motePoints = null;
 
   // Реалистичный многослойный эффект удара (анаморфный блик, ударная волна, пылевой выброс, капли магмы, 3D-глыбы)
   function spawnRealisticImpactFX(worldPoint, normalDir, scale = 1.0, chunkCount = 8) {
@@ -976,7 +981,21 @@ async function initCosmicBio() {
 
   // Миниатюрный атмосферный взрыв в верхних облаках газового гиганта при полном сгорании осколка
   function spawnAirburstFX(worldPoint, normalDir) {
-    // 1. Яркая компактная вспышка
+    // 1. Интенсивная бело-золотая вспышка болида + компактный анаморфный блик
+    const coreMat = new THREE.SpriteMaterial({
+      map: sharpStarTex,
+      color: new THREE.Color('#fff5e4'),
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const coreFlash = new THREE.Sprite(coreMat);
+    coreFlash.position.copy(worldPoint).addScaledVector(normalDir, 0.08);
+    coreFlash.scale.setScalar(1.25);
+    scene.add(coreFlash);
+    anamorphicFlares.push({ sprite: coreFlash, age: 0, maxAge: 0.24, baseScale: 0.38, isCircular: true });
+
     const flareMat = new THREE.SpriteMaterial({
       map: flareTex,
       color: new THREE.Color('#ffd6a8'),
@@ -987,17 +1006,17 @@ async function initCosmicBio() {
     });
     const flare = new THREE.Sprite(flareMat);
     flare.position.copy(worldPoint).addScaledVector(normalDir, 0.08);
-    flare.scale.set(1.45, 0.34, 1.0);
+    flare.scale.set(1.65, 0.38, 1.0);
     scene.add(flare);
-    anamorphicFlares.push({ sprite: flare, age: 0, maxAge: 0.28, baseScale: 0.45 });
+    anamorphicFlares.push({ sprite: flare, age: 0, maxAge: 0.30, baseScale: 0.48 });
 
-    // 2. Тонкое расширяющееся кольцо свечения
-    const swGeo = new THREE.RingGeometry(0.06, 0.13, 28);
+    // 2. Тонкое расширяющееся кольцо ударной волны над облаками
+    const swGeo = new THREE.RingGeometry(0.06, 0.14, 28);
     const swMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#ffbe78'),
+      color: new THREE.Color('#ffcc88'),
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
@@ -1005,41 +1024,44 @@ async function initCosmicBio() {
     swMesh.position.copy(worldPoint).addScaledVector(normalDir, 0.05);
     swMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normalDir);
     scene.add(swMesh);
-    shockwaveRings.push({ mesh: swMesh, age: 0, maxAge: 0.32, growSpeed: 3.4 });
+    shockwaveRings.push({ mesh: swMesh, age: 0, maxAge: 0.38, growSpeed: 3.8 });
 
-    // 3. 6 клубов янтарно-обугленного дыма
-    for (let i = 0; i < 6; i++) {
+    // 3. Клубящееся стратосферное облако сажи и янтарного пара (как следы Шумейкеров — Леви 9)
+    for (let i = 0; i < 10; i++) {
+      const isSoot = i % 3 === 0;
       const puffMat = new THREE.SpriteMaterial({
         map: dustCloudTex,
-        color: new THREE.Color().setHSL(0.06, 0.45, 0.52 + Math.random() * 0.18),
+        color: isSoot
+          ? new THREE.Color('#3b2820')
+          : new THREE.Color().setHSL(0.06, 0.55, 0.50 + Math.random() * 0.18),
         transparent: true,
-        opacity: 0.46,
+        opacity: isSoot ? 0.52 : 0.48,
         depthWrite: false
       });
       const puff = new THREE.Sprite(puffMat);
       puff.position.copy(worldPoint);
-      const initSize = 0.22 + Math.random() * 0.2;
+      const initSize = 0.24 + Math.random() * 0.22;
       puff.scale.setScalar(initSize);
       puffMat.rotation = Math.random() * Math.PI * 2;
       scene.add(puff);
 
       const spread = new THREE.Vector3(
-        (Math.random() - 0.5) * 1.1,
-        (Math.random() - 0.5) * 1.1,
-        (Math.random() - 0.5) * 1.1
+        (Math.random() - 0.5) * 0.9,
+        (Math.random() - 0.5) * 0.9,
+        (Math.random() - 0.5) * 0.9
       );
       dustPlumes.push({
         sprite: puff,
-        vel: normalDir.clone().multiplyScalar(0.6 + Math.random() * 0.8).add(spread),
+        vel: normalDir.clone().multiplyScalar(0.35 + Math.random() * 0.55).add(spread),
         age: 0,
-        maxAge: 0.9 + Math.random() * 0.5,
+        maxAge: 1.8 + Math.random() * 0.8,
         initSize,
-        growRate: 0.75 + Math.random() * 0.45
+        growRate: 0.55 + Math.random() * 0.45
       });
     }
 
-    // 4. 18 раскалённых искр
-    const sparkCount = 18;
+    // 4. 28 быстрых затухающих раскалённых искр
+    const sparkCount = 28;
     const positions = new Float32Array(sparkCount * 3);
     const velocities = [];
     for (let i = 0; i < sparkCount; i++) {
@@ -1051,7 +1073,7 @@ async function initCosmicBio() {
         (Math.random() - 0.5) * 2,
         (Math.random() - 0.5) * 2
       ).normalize();
-      velocities.push(normalDir.clone().multiplyScalar(1.1).add(randVec).normalize().multiplyScalar(1.8 + Math.random() * 3.2));
+      velocities.push(normalDir.clone().multiplyScalar(1.1).add(randVec).normalize().multiplyScalar(2.0 + Math.random() * 3.8));
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -1066,25 +1088,14 @@ async function initCosmicBio() {
     });
     const points = new THREE.Points(pGeo, pMat);
     scene.add(points);
-    sparkBursts.push({ points, velocities, age: 0, maxAge: 0.65 });
+    sparkBursts.push({ points, velocities, age: 0, maxAge: 0.72 });
   }
 
-  // Финальный разлёт спутника на крупные осколки соцсетей и облако обломков
-  function shatterMoonIntoShards() {
-    sceneState = 'SHATTERED';
-    shatteredElapsed = 0;
-
-    moonGroup.visible = false;
-    SFX.playFinalShatter();
-
-    cameraShake = 0.52;
-    explosionLight.intensity = 18.0;
-
-    spawnRealisticImpactFX(moonCenter, new THREE.Vector3(0.12, 0.08, 0.99).normalize(), 2.3, 0);
-
+  // Предварительная сборка и компиляция всех ресурсов взрыва при старте (ноль лагов при финальном ударе!)
+  function prewarmShatterAssets() {
     const socials = CFG.socials || [];
     socials.forEach((social, index) => {
-      const shardGeo = createJaggedShardGeometry(0.56, 104.3 + index * 23.7, 5);
+      const shardGeo = createJaggedShardGeometry(0.56, 104.3 + index * 23.7, 4);
       const accentCol = new THREE.Color(social.accent || '#ffffff');
       const shardUniforms = {
         uHeat: { value: 1.0 },
@@ -1101,12 +1112,9 @@ async function initCosmicBio() {
 
       const mesh = new THREE.Mesh(shardGeo, shardMat);
       mesh.position.copy(moonCenter);
-      mesh.rotation.set(
-        Math.random() * Math.PI,
-        Math.random() * Math.PI,
-        Math.random() * Math.PI
-      );
+      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
       mesh.userData.shardIndex = index;
+      mesh.visible = true;
       scene.add(mesh);
 
       const relTarget = social.shardPos || [
@@ -1114,7 +1122,6 @@ async function initCosmicBio() {
         (index < 2 ? 1 : -1) * 1.15,
         0.35
       ];
-
       const hud = createShardHudElement(social, index);
 
       socialShards.push({
@@ -1125,11 +1132,7 @@ async function initCosmicBio() {
         hud,
         collisionRadius: 0.64,
         relTarget: new THREE.Vector3(...relTarget),
-        currentOffset: new THREE.Vector3(
-          relTarget[0] * 0.12,
-          relTarget[1] * 0.12,
-          relTarget[2] * 0.12
-        ),
+        currentOffset: new THREE.Vector3(relTarget[0] * 0.12, relTarget[1] * 0.12, relTarget[2] * 0.12),
         floatPhase: index * 1.65 + Math.random() * 0.6,
         rotSpeed: new THREE.Vector3(
           (Math.random() - 0.5) * 0.24,
@@ -1142,11 +1145,16 @@ async function initCosmicBio() {
       });
     });
 
-    // 52 детальных каменных обломка с PBR-картами в центре разрыва
+    // 8 общих высокодетализированных каменных геометрий для 52 мелких осколков
+    const sharedDebrisGeos = [];
+    for (let g = 0; g < 8; g++) {
+      sharedDebrisGeos.push(createJaggedShardGeometry(0.11, 400 + g * 19.3, 2));
+    }
+
     const debrisCount = 52;
     for (let i = 0; i < debrisCount; i++) {
-      const r = 0.048 + Math.random() * 0.135;
-      const geo = createJaggedShardGeometry(r, 400 + i * 7.9, 2);
+      const scaleFactor = 0.48 + Math.random() * 1.15;
+      const geo = sharedDebrisGeos[i % sharedDebrisGeos.length];
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color().setHSL(0.6, 0.08, 0.42 + Math.random() * 0.24),
         map: rockTextures.albedoMap,
@@ -1160,7 +1168,9 @@ async function initCosmicBio() {
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(moonCenter);
+      mesh.scale.setScalar(scaleFactor);
       mesh.userData.debrisIndex = i;
+      mesh.visible = true;
       scene.add(mesh);
 
       const angle = Math.random() * Math.PI * 2;
@@ -1173,7 +1183,8 @@ async function initCosmicBio() {
 
       microDebris.push({
         mesh,
-        radius: r * 1.22,
+        baseScale: scaleFactor,
+        radius: 0.11 * scaleFactor * 1.22,
         pos: moonCenter.clone().addScaledVector(targetOffset, 0.08),
         vel: new THREE.Vector3(),
         isFree: false,
@@ -1182,6 +1193,10 @@ async function initCosmicBio() {
         burnProgress: 0,
         vaporized: false,
         burnEmitTimer: 0,
+        hasFragmented: false,
+        burnTrailHistory: [],
+        burnStreakLine: null,
+        burnCoreSprite: null,
         currentOffset: targetOffset.clone().multiplyScalar(0.08),
         targetOffset,
         driftPhase: Math.random() * Math.PI * 2,
@@ -1193,7 +1208,7 @@ async function initCosmicBio() {
       });
     }
 
-    // 180 мелких сверкающих пылинок вокруг эпицентра разрушения
+    // 180 мелких сверкающих пылинок
     const moteCount = 180;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
@@ -1205,7 +1220,7 @@ async function initCosmicBio() {
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-    const motePoints = new THREE.Points(
+    motePoints = new THREE.Points(
       moteGeo,
       new THREE.PointsMaterial({
         size: 0.06,
@@ -1217,7 +1232,55 @@ async function initCosmicBio() {
         blending: THREE.AdditiveBlending
       })
     );
+    motePoints.visible = true;
     scene.add(motePoints);
+
+    // Компилируем все шейдеры и GPU-буферы прямо при старте!
+    renderer.compile(scene, camera);
+
+    // Сразу прячем до финального взрыва
+    for (let i = 0; i < socialShards.length; i++) {
+      socialShards[i].mesh.visible = false;
+    }
+    for (let i = 0; i < microDebris.length; i++) {
+      microDebris[i].mesh.visible = false;
+    }
+    motePoints.visible = false;
+  }
+
+  prewarmShatterAssets();
+
+  // Финальный разлёт спутника (мгновенный, без генерации геометрии и компиляции!)
+  function shatterMoonIntoShards() {
+    sceneState = 'SHATTERED';
+    shatteredElapsed = 0;
+
+    moonGroup.visible = false;
+    SFX.playFinalShatter();
+
+    cameraShake = 0.52;
+    explosionLight.intensity = 18.0;
+
+    spawnRealisticImpactFX(moonCenter, new THREE.Vector3(0.12, 0.08, 0.99).normalize(), 2.3, 0);
+
+    for (let i = 0; i < socialShards.length; i++) {
+      const s = socialShards[i];
+      s.mesh.position.copy(moonCenter);
+      s.currentOffset.set(s.relTarget.x * 0.12, s.relTarget.y * 0.12, s.relTarget.z * 0.12);
+      s.mesh.visible = true;
+    }
+
+    for (let i = 0; i < microDebris.length; i++) {
+      const d = microDebris[i];
+      d.pos.copy(moonCenter).addScaledVector(d.targetOffset, 0.08);
+      d.mesh.position.copy(d.pos);
+      d.mesh.scale.setScalar(d.baseScale);
+      d.mesh.visible = true;
+    }
+
+    if (motePoints) {
+      motePoints.visible = true;
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1595,6 +1658,12 @@ async function initCosmicBio() {
       explosionLight.intensity = 0;
     }
 
+    if (burnLight.intensity > 0.01) {
+      burnLight.intensity *= Math.exp(-dt * 6.5);
+    } else {
+      burnLight.intensity = 0;
+    }
+
     for (let i = anamorphicFlares.length - 1; i >= 0; i--) {
       const f = anamorphicFlares[i];
       f.age += dt;
@@ -1607,7 +1676,11 @@ async function initCosmicBio() {
       const p = f.age / f.maxAge;
       f.sprite.material.opacity = Math.pow(1 - p, 2.2);
       const s = f.baseScale * (1 + p * 0.35);
-      f.sprite.scale.set(3.4 * s, 0.65 * s * (1 - p * 0.5), 1.0);
+      if (f.isCircular) {
+        f.sprite.scale.setScalar(3.0 * s);
+      } else {
+        f.sprite.scale.set(3.4 * s, 0.65 * s * (1 - p * 0.5), 1.0);
+      }
     }
 
     for (let i = shockwaveRings.length - 1; i >= 0; i--) {
@@ -1766,50 +1839,159 @@ async function initCosmicBio() {
           d.vel.addScaledVector(tmpColVec.normalize(), pullAccel * dt);
         }
 
-        if (distToGiant < giantRadius * 1.15) {
+        if (distToGiant < giantRadius * 1.17) {
           if (!d.burning) {
             d.burning = true;
             d.isFree = true;
             SFX.playAtmosphereBurn(-0.65);
+
+            // Создаём плазменную ударную волну (bow-shock) перед камнем
+            const coreMat = new THREE.SpriteMaterial({
+              map: sharpStarTex,
+              color: new THREE.Color('#ff9a38'),
+              transparent: true,
+              opacity: 0.92,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending
+            });
+            d.burnCoreSprite = new THREE.Sprite(coreMat);
+            d.burnCoreSprite.scale.setScalar(0.32);
+            scene.add(d.burnCoreSprite);
+
+            // Непрерывный 22-точечный светящийся метеорный след
+            const streakLen = 22;
+            const streakPos = new Float32Array(streakLen * 3);
+            const streakCol = new Float32Array(streakLen * 3);
+            for (let k = 0; k < streakLen; k++) {
+              streakPos[k * 3] = d.pos.x;
+              streakPos[k * 3 + 1] = d.pos.y;
+              streakPos[k * 3 + 2] = d.pos.z;
+              const fade = 1 - k / (streakLen - 1);
+              streakCol[k * 3] = 1.0 * fade;
+              streakCol[k * 3 + 1] = (0.35 + 0.6 * fade) * fade;
+              streakCol[k * 3 + 2] = (0.05 + 0.75 * fade * fade) * fade;
+            }
+            const sGeo = new THREE.BufferGeometry();
+            sGeo.setAttribute('position', new THREE.BufferAttribute(streakPos, 3));
+            sGeo.setAttribute('color', new THREE.BufferAttribute(streakCol, 3));
+            d.burnStreakLine = new THREE.Line(
+              sGeo,
+              new THREE.LineBasicMaterial({
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.92,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+              })
+            );
+            d.burnStreakLine.frustumCulled = false;
+            scene.add(d.burnStreakLine);
           }
 
-          d.vel.multiplyScalar(Math.exp(-dt * 2.5));
-          d.rotVel.multiplyScalar(1 + dt * 1.4);
+          d.vel.multiplyScalar(Math.exp(-dt * 2.35));
+          d.rotVel.multiplyScalar(1 + dt * 1.45);
 
-          const depthFactor = Math.max(0, (giantRadius * 1.15 - distToGiant) / giantRadius);
-          d.burnProgress += dt * (1.35 + depthFactor * 4.0);
+          const depthFactor = Math.max(0, (giantRadius * 1.17 - distToGiant) / giantRadius);
+          d.burnProgress += dt * (1.28 + depthFactor * 3.8);
 
+          // Раскаление камня: оранжевый -> жёлто-белый
           d.mesh.material.emissive.setRGB(
             1.0,
-            Math.min(1.0, 0.35 + d.burnProgress * 0.6),
-            Math.min(1.0, 0.08 + d.burnProgress * 0.55)
+            Math.min(1.0, 0.35 + d.burnProgress * 0.62),
+            Math.min(1.0, 0.08 + d.burnProgress * 0.68)
           );
-          d.mesh.material.emissiveIntensity = 0.7 + d.burnProgress * 4.5;
-          d.mesh.scale.setScalar(Math.max(0.06, 1.0 - d.burnProgress * 0.88));
+          d.mesh.material.emissiveIntensity = 0.8 + d.burnProgress * 4.8;
+          d.mesh.scale.setScalar(d.baseScale * Math.max(0.06, 1.0 - d.burnProgress * 0.88));
 
+          // Позиция плазмы чуть впереди носа камня по вектору скорости
+          if (d.burnCoreSprite) {
+            const fwd = d.vel.lengthSq() > 0.001 ? d.vel.clone().normalize() : tmpColVec.clone().normalize();
+            d.burnCoreSprite.position.copy(d.pos).addScaledVector(fwd, 0.08 * d.baseScale);
+            const coreSize = (0.32 + d.burnProgress * 0.45) * d.baseScale;
+            d.burnCoreSprite.scale.setScalar(coreSize);
+            d.burnCoreSprite.material.color.setRGB(
+              1.0,
+              Math.min(1.0, 0.55 + d.burnProgress * 0.45),
+              Math.min(1.0, 0.22 + d.burnProgress * 0.72)
+            );
+          }
+
+          // Обновляем непрерывный метеорный след
+          if (d.burnStreakLine) {
+            d.burnTrailHistory.unshift(d.pos.clone());
+            if (d.burnTrailHistory.length > 22) d.burnTrailHistory.pop();
+            const arr = d.burnStreakLine.geometry.attributes.position.array;
+            for (let k = 0; k < 22; k++) {
+              const pt = d.burnTrailHistory[Math.min(k, d.burnTrailHistory.length - 1)];
+              arr[k * 3] = pt.x;
+              arr[k * 3 + 1] = pt.y;
+              arr[k * 3 + 2] = pt.z;
+            }
+            d.burnStreakLine.geometry.attributes.position.needsUpdate = true;
+          }
+
+          // Динамически подсвечиваем облака газового гиганта под горящим болидом
+          burnLight.position.copy(d.pos);
+          burnLight.intensity = Math.max(burnLight.intensity, 1.2 + d.burnProgress * 5.2);
+
+          // Термическая фрагментация в полёте при burnProgress >= 0.48
+          if (!d.hasFragmented && d.burnProgress >= 0.48) {
+            d.hasFragmented = true;
+            const fragPos = new THREE.Float32Array(3 * 3);
+            const fragVels = [];
+            for (let f = 0; f < 3; f++) {
+              fragPos[f * 3] = d.pos.x;
+              fragPos[f * 3 + 1] = d.pos.y;
+              fragPos[f * 3 + 2] = d.pos.z;
+              fragVels.push(
+                d.vel
+                  .clone()
+                  .multiplyScalar(0.55)
+                  .add(new THREE.Vector3((Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 1.4))
+              );
+            }
+            const fGeo = new THREE.BufferGeometry();
+            fGeo.setAttribute('position', new THREE.BufferAttribute(fragPos, 3));
+            const fPts = new THREE.Points(
+              fGeo,
+              new THREE.PointsMaterial({
+                size: 0.14,
+                map: sharpStarTex,
+                color: new THREE.Color('#fff0c8'),
+                transparent: true,
+                opacity: 1.0,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending
+              })
+            );
+            scene.add(fPts);
+            sparkBursts.push({ points: fPts, velocities: fragVels, age: 0, maxAge: 0.55 });
+          }
+
+          // Длинный дымовой стратосферный шлейф и искры
           d.burnEmitTimer += dt;
           if (d.burnEmitTimer >= 0.032) {
             d.burnEmitTimer = 0;
 
             const smokeMat = new THREE.SpriteMaterial({
               map: dustCloudTex,
-              color: new THREE.Color().setHSL(0.06, 0.55, 0.48),
+              color: new THREE.Color().setHSL(0.06, 0.48, 0.46),
               transparent: true,
-              opacity: 0.36,
+              opacity: 0.38,
               depthWrite: false
             });
             const smoke = new THREE.Sprite(smokeMat);
             smoke.position.copy(d.pos);
-            const sInit = 0.16 + Math.random() * 0.12;
+            const sInit = 0.18 + Math.random() * 0.14;
             smoke.scale.setScalar(sInit);
             scene.add(smoke);
             dustPlumes.push({
               sprite: smoke,
-              vel: d.vel.clone().multiplyScalar(-0.25).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0)),
+              vel: d.vel.clone().multiplyScalar(-0.18).add(new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.08 + Math.random() * 0.2, 0)),
               age: 0,
-              maxAge: 0.55,
+              maxAge: 1.4 + Math.random() * 0.65,
               initSize: sInit,
-              growRate: 0.5
+              growRate: 0.48
             });
 
             const emberPos = new Float32Array(4 * 3);
@@ -1840,12 +2022,28 @@ async function initCosmicBio() {
               })
             );
             scene.add(ePts);
-            sparkBursts.push({ points: ePts, velocities: emberVels, age: 0, maxAge: 0.42 });
+            sparkBursts.push({ points: ePts, velocities: emberVels, age: 0, maxAge: 0.45 });
           }
 
           if (d.burnProgress >= 1.0 || distToGiant <= giantRadius * 1.015) {
             const outNormal = d.pos.clone().sub(giantPos).normalize();
+            SFX.playAirburstPop(-0.65);
+            burnLight.position.copy(d.pos);
+            burnLight.intensity = 10.0;
             spawnAirburstFX(d.pos, outNormal);
+
+            if (d.burnCoreSprite) {
+              scene.remove(d.burnCoreSprite);
+              d.burnCoreSprite.material.dispose();
+              d.burnCoreSprite = null;
+            }
+            if (d.burnStreakLine) {
+              scene.remove(d.burnStreakLine);
+              d.burnStreakLine.geometry.dispose();
+              d.burnStreakLine.material.dispose();
+              d.burnStreakLine = null;
+            }
+
             d.vaporized = true;
             d.burning = false;
             d.mesh.visible = false;
