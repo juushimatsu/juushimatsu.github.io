@@ -229,30 +229,10 @@
         vec3 B = normalize(cross(baseN, T));
         vec3 N = normalize(baseN + T * ((hC - hU) * 1.9) + B * ((hC - hV) * 1.9));
 
-        // 3. Реальная полосатая тень, которую кольца отбрасывают на облака гиганта (мягкая)
-        float ringShadow = 1.0;
-        vec3 relP = vWorldPos - uPlanetCenter;
-        float denom = dot(L, uRingNormal);
-        if (abs(denom) > 0.001) {
-          float tHit = -dot(relP, uRingNormal) / denom;
-          if (tHit > 0.0) {
-            vec3 hitPt = relP + L * tHit;
-            float rHit = length(hitPt);
-            if (rHit > uRingInner && rHit < uRingOuter) {
-              float rt = (rHit - uRingInner) / (uRingOuter - uRingInner);
-              float cassini = smoothstep(0.03, 0.085, abs(rt - 0.58));
-              float bands = 0.45 + 0.45 * sin(rt * 78.0);
-              float fade = smoothstep(0.0, 0.1, rt) * smoothstep(1.0, 0.85, rt);
-              float ringOpacity = clamp(cassini * bands * fade, 0.0, 0.85);
-              ringShadow = 1.0 - ringOpacity * 0.45;
-            }
-          }
-        }
-
-        // 4. Освещение, закат на терминаторе и многослойная атмосфера Rayleigh/Mie
+        // 3. Освещение, закат на терминаторе и многослойная атмосфера Rayleigh/Mie (без тёмных полос тени кольца)
         float ndl = dot(N, L);
-        float diffuse = smoothstep(-0.14, 0.68, ndl) * ringShadow;
-        float terminatorSunset = exp(-safePow((ndl + 0.02) * 5.2, 2.0)) * 0.44 * ringShadow;
+        float diffuse = smoothstep(-0.14, 0.68, ndl);
+        float terminatorSunset = exp(-safePow((ndl + 0.02) * 5.2, 2.0)) * 0.44;
 
         float ndv = clamp(dot(baseN, V), 0.0, 1.0);
         float fresnel = safePow(1.0 - ndv, 3.8);

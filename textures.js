@@ -231,7 +231,7 @@
         const freq = 2 + Math.floor(rng() * 5);
         const phase = rng() * Math.PI * 2;
         const [r, g, bl, elev] = bandPalette[Math.floor(rng() * bandPalette.length)];
-        const alpha = 0.14 + rng() * 0.24;
+        const alpha = 0.24 + rng() * 0.28;
         const hv = Math.round(elev * 255);
 
         const drawWave = (ctx, strokeStyle) => {
@@ -258,11 +258,11 @@
         const len = (45 + rng() * 190) * sx;
         const thick = (2 + rng() * 9) * sy;
         const isLight = rng() > 0.36;
-        const alpha = 0.06 + rng() * 0.18;
+        const alpha = 0.14 + rng() * 0.24;
 
-        const r = isLight ? 242 : 34;
-        const g = isLight ? 194 : 18;
-        const b = isLight ? 138 : 14;
+        const r = isLight ? 248 : 88;
+        const g = isLight ? 204 : 36;
+        const b = isLight ? 148 : 18;
         const hv = isLight ? 235 : 42;
 
         for (const offset of [-W, 0, W]) {
