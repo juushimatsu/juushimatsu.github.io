@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIO // COSMOS</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+
+  <!-- Three.js без сборки (подключается напрямую через CDN ES-модулей) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D Космическая сцена -->
+  <div id="webgl-container"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <!-- Линии-выноски и карточки осколков соцсетей -->
+  <svg id="hud-lines" aria-hidden="true"></svg>
+  <main id="hud-cards" aria-label="Социальные сети"></main>
+
+  <!-- Конфигурация, локальный фоллбэк текстуры, генератор текстур, шейдеры и звук -->
+  <script src="./config.js"></script>
+  <script src="./avatar-fallback.js"></script>
+  <script src="./textures.js"></script>
+  <script src="./shaders.js"></script>
+  <script src="./sfx.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
