@@ -24,6 +24,22 @@
   </script>
 </head>
 <body>
+  <!-- Космический прелоадер на время инициализации Three.js, текстур и шейдеров -->
+  <div id="loader-overlay" aria-live="polite">
+    <div class="loader-orbit" aria-hidden="true">
+      <span class="loader-orbit__ring loader-orbit__ring--outer"></span>
+      <span class="loader-orbit__ring loader-orbit__ring--inner"></span>
+      <span class="loader-orbit__core"></span>
+    </div>
+    <div class="loader-bar" aria-hidden="true">
+      <div id="loader-bar-fill" class="loader-bar__fill"></div>
+    </div>
+    <div class="loader-meta">
+      <span id="loader-status">LOADING 3D ENGINE</span>
+      <span id="loader-percent">12%</span>
+    </div>
+  </div>
+
   <!-- 3D Космическая сцена -->
   <div id="webgl-container"></div>
   <div class="vignette" aria-hidden="true"></div>

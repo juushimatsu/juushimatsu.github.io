@@ -226,9 +226,29 @@ function getRoundedRectBorderPoint(cx, cy, halfW, halfH, radius, targetX, target
 }
 
 // ============================================================================
+// УПРАВЛЕНИЕ КОСМИЧЕСКИМ ПРЕЛОАДЕРОМ
+// ============================================================================
+const loaderOverlayEl = document.getElementById('loader-overlay');
+const loaderBarFillEl = document.getElementById('loader-bar-fill');
+const loaderStatusEl = document.getElementById('loader-status');
+const loaderPercentEl = document.getElementById('loader-percent');
+
+function setLoaderProgress(percent, statusText) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  if (loaderBarFillEl) loaderBarFillEl.style.width = `${clamped}%`;
+  if (loaderPercentEl) loaderPercentEl.textContent = `${clamped}%`;
+  if (loaderStatusEl && statusText) loaderStatusEl.textContent = statusText;
+}
+
+const yieldUI = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+// ============================================================================
 // ИНИЦИАЛИЗАЦИЯ СЦЕНЫ
 // ============================================================================
 async function initCosmicBio() {
+  setLoaderProgress(32, 'GENERATING PLANET MAPS');
+  await yieldUI();
+
   const container = document.getElementById('webgl-container');
   const svgLines = document.getElementById('hud-lines');
   const cardsContainer = document.getElementById('hud-cards');
@@ -293,6 +313,9 @@ async function initCosmicBio() {
   const flareTex = TEX.createAnamorphicFlareTexture(THREE);
   const gasTextures = TEX.createGasGiantTextures(THREE);
   const rockTextures = TEX.createPhotorealisticRockTextures(THREE);
+
+  setLoaderProgress(58, 'LOADING AVATAR & SCENE');
+  await yieldUI();
 
   const avatarTex = await loadAvatarTexture(CFG.avatar);
   const avatarImg = avatarTex.image;
@@ -1248,7 +1271,12 @@ async function initCosmicBio() {
     motePoints.visible = false;
   }
 
+  setLoaderProgress(82, 'COMPILING SHADERS');
+  await yieldUI();
+
   prewarmShatterAssets();
+
+  setLoaderProgress(100, 'ENTERING ORBIT');
 
   // Финальный разлёт спутника (мгновенный, без генерации геометрии и компиляции!)
   function shatterMoonIntoShards() {
@@ -2264,7 +2292,19 @@ async function initCosmicBio() {
   }
 
   animate();
+
+  requestAnimationFrame(() => {
+    if (loaderOverlayEl) {
+      loaderOverlayEl.classList.add('hidden');
+      setTimeout(() => {
+        if (loaderOverlayEl.parentNode) loaderOverlayEl.parentNode.removeChild(loaderOverlayEl);
+      }, 750);
+    }
+  });
 }
 
-initCosmicBio();
+initCosmicBio().catch((err) => {
+  console.error('Cosmic bio init failed:', err);
+  setLoaderProgress(100, 'WEBGL UNAVAILABLE');
+});
 })();
