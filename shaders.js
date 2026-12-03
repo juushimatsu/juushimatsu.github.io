@@ -135,17 +135,23 @@
       varying vec3 vWorldDir;
       void main() {
         vec3 dir = normalize(vWorldDir);
-        float galacticPlane = exp(-safePow((dir.y * 0.85 - dir.x * 0.48 + 0.12) * 3.1, 2.0));
+        float galacticPlane = exp(-safePow((dir.y * 0.85 - dir.x * 0.48 + 0.12) * 3.0, 2.0));
         float warp = fbm3Low(dir * 2.4 + vec3(0.0, uTime * 0.002, 0.0));
         float dust = fbm3(dir * 4.5 + vec3(warp * 1.4));
-        float darkRift = smoothstep(0.38, 0.72, fbm3Low(dir * 6.2 - vec3(warp)));
+        float fineDust = fbm3Low(dir * 10.5 - vec3(warp * 2.1));
+        float darkRift = smoothstep(0.36, 0.72, fbm3Low(dir * 6.4 - vec3(warp)));
 
-        vec3 deepVoid = vec3(0.004, 0.005, 0.009);
-        vec3 milkyWay = vec3(0.022, 0.028, 0.044) * galacticPlane * safePow(dust, 1.8) * (1.0 - darkRift * 0.65);
+        vec3 deepVoid = vec3(0.003, 0.004, 0.008);
+        vec3 sapphireBand = vec3(0.018, 0.036, 0.075) * galacticPlane * safePow(dust, 1.75) * (1.0 - darkRift * 0.68);
+        vec3 violetWisp = vec3(0.042, 0.016, 0.058) * galacticPlane * safePow(fineDust, 2.6) * (1.0 - darkRift * 0.5);
+
         float leftGlow = smoothstep(0.25, -0.9, dir.x) * smoothstep(-0.7, 0.5, dir.y);
-        vec3 amberNebula = vec3(0.055, 0.022, 0.008) * safePow(warp, 2.5) * leftGlow;
+        vec3 amberNebula = vec3(0.068, 0.026, 0.010) * safePow(warp, 2.4) * leftGlow;
 
-        vec3 col = clamp(deepVoid + milkyWay + amberNebula, vec3(0.0), vec3(10.0));
+        float starCloud = safePow(noise3(dir * 48.0), 9.0) * galacticPlane * (1.0 - darkRift * 0.7) * 0.24;
+        vec3 starShimmer = vec3(0.75, 0.85, 1.0) * starCloud;
+
+        vec3 col = clamp(deepVoid + sapphireBand + violetWisp + amberNebula + starShimmer, vec3(0.0), vec3(10.0));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -397,6 +403,7 @@
       uniform float uTime;
       uniform float uHover;
       uniform float uTotalDamage;
+      uniform float uFastMode;
       uniform vec4 uImpacts[4];
 
       varying vec3 vObjDir;
@@ -447,6 +454,7 @@
       uniform float uTime;
       uniform float uHover;
       uniform float uTotalDamage;
+      uniform float uFastMode;
       uniform vec4 uImpacts[4];
 
       varying vec3 vObjDir;
@@ -480,11 +488,22 @@
         vec3 V = normalize(cameraPosition - vWorldPos);
 
         float eps = 0.011;
-        float h0 = moonSurfaceHeight(dir);
-        float hx = moonSurfaceHeight(normalize(dir + vec3(eps, 0.0, 0.0)));
-        float hy = moonSurfaceHeight(normalize(dir + vec3(0.0, eps, 0.0)));
-        float hz = moonSurfaceHeight(normalize(dir + vec3(0.0, 0.0, eps)));
-        vec3 gradObj = vec3(hx - h0, hy - h0, hz - h0) / eps;
+        float h0 = 0.0;
+        vec3 gradObj = vec3(0.0);
+        if (uFastMode < 0.5) {
+          h0 = moonSurfaceHeight(dir);
+          float hx = moonSurfaceHeight(normalize(dir + vec3(eps, 0.0, 0.0)));
+          float hy = moonSurfaceHeight(normalize(dir + vec3(0.0, eps, 0.0)));
+          float hz = moonSurfaceHeight(normalize(dir + vec3(0.0, 0.0, eps)));
+          gradObj = vec3(hx - h0, hy - h0, hz - h0) / eps;
+        } else {
+          // Облегчённый рельеф для слабых устройств (~55% экономии GPU)
+          h0 = fbm3Low(dir * 2.2) * 0.55 + craterLayer(dir, 2.15) * 0.65;
+          float hx = fbm3Low(normalize(dir + vec3(eps, 0.0, 0.0)) * 2.2) * 0.55;
+          float hy = fbm3Low(normalize(dir + vec3(0.0, eps, 0.0)) * 2.2) * 0.55;
+          float hz = fbm3Low(normalize(dir + vec3(0.0, 0.0, eps)) * 2.2) * 0.55;
+          gradObj = vec3(hx - h0, hy - h0, hz - h0) / eps;
+        }
         vec3 gradWorld = vBasisX * gradObj.x + vBasisY * gradObj.y + vBasisZ * gradObj.z;
 
         vec3 N = normalize(vNormalW - gradWorld * 0.21);
@@ -634,6 +653,7 @@
       uniform float uHover;
       uniform vec3 uAccentColor;
       uniform float uSeed;
+      uniform float uFastMode;
 
       varying vec3 vNormalW;
       varying vec3 vWorldPos;
@@ -648,11 +668,21 @@
 
         vec3 p = vLocalPos * 2.8 + vec3(uSeed * 7.13);
         float eps = 0.014;
-        float h0 = shardRockHeight(p);
-        float hx = shardRockHeight(p + vec3(eps, 0.0, 0.0));
-        float hy = shardRockHeight(p + vec3(0.0, eps, 0.0));
-        float hz = shardRockHeight(p + vec3(0.0, 0.0, eps));
-        vec3 gradObj = vec3(hx - h0, hy - h0, hz - h0) / eps;
+        float h0 = 0.0;
+        vec3 gradObj = vec3(0.0);
+        if (uFastMode < 0.5) {
+          h0 = shardRockHeight(p);
+          float hx = shardRockHeight(p + vec3(eps, 0.0, 0.0));
+          float hy = shardRockHeight(p + vec3(0.0, eps, 0.0));
+          float hz = shardRockHeight(p + vec3(0.0, 0.0, eps));
+          gradObj = vec3(hx - h0, hy - h0, hz - h0) / eps;
+        } else {
+          h0 = fbm3Low(p * 1.8) * 0.65;
+          float hx = fbm3Low((p + vec3(eps, 0.0, 0.0)) * 1.8) * 0.65;
+          float hy = fbm3Low((p + vec3(0.0, eps, 0.0)) * 1.8) * 0.65;
+          float hz = fbm3Low((p + vec3(0.0, 0.0, eps)) * 1.8) * 0.65;
+          gradObj = vec3(hx - h0, hy - h0, hz - h0) / eps;
+        }
         vec3 gradWorld = vBasisX * gradObj.x + vBasisY * gradObj.y + vBasisZ * gradObj.z;
 
         // Острые каменные гребни, кратеры и сколотые грани

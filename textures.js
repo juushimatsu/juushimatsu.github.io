@@ -167,10 +167,12 @@
       return tex;
     },
 
-    // 5. Фотореалистичные 1536x768 эквиректангулярные текстуры газового гиганта (альбедо + карта высот облаков)
-    createGasGiantTextures(THREE) {
-      const W = 1536;
-      const H = 768;
+    // 5. Фотореалистичные эквиректангулярные текстуры газового гиганта (альбедо + карта высот облаков)
+    createGasGiantTextures(THREE, width = 1536, height = 768) {
+      const W = width;
+      const H = height;
+      const sx = W / 1536;
+      const sy = H / 768;
       const rng = seededRandom(88421);
 
       const albedoCanvas = document.createElement('canvas');
@@ -225,7 +227,7 @@
       // Волнистые струйные границы между поясами (бесшовно по горизонтали X)
       for (let b = 0; b < 32; b++) {
         const baseY = (b / 32) * H;
-        const amp = 4 + rng() * 14;
+        const amp = (4 + rng() * 14) * sy;
         const freq = 2 + Math.floor(rng() * 5);
         const phase = rng() * Math.PI * 2;
         const [r, g, bl, elev] = bandPalette[Math.floor(rng() * bandPalette.length)];
@@ -241,7 +243,7 @@
             else ctx.lineTo(x, y);
           }
           ctx.strokeStyle = strokeStyle;
-          ctx.lineWidth = 3 + rng() * 12;
+          ctx.lineWidth = (3 + rng() * 12) * sy;
           ctx.stroke();
         };
 
@@ -252,9 +254,9 @@
       // ~450 вытянутых ветром перистых облачных волокон (с бесшовным переносом по X)
       for (let i = 0; i < 450; i++) {
         const cx = rng() * W;
-        const cy = 24 + rng() * (H - 48);
-        const len = 45 + rng() * 190;
-        const thick = 2 + rng() * 9;
+        const cy = 24 * sy + rng() * (H - 48 * sy);
+        const len = (45 + rng() * 190) * sx;
+        const thick = (2 + rng() * 9) * sy;
         const isLight = rng() > 0.36;
         const alpha = 0.06 + rng() * 0.18;
 
@@ -325,7 +327,7 @@
                 else aCtx.lineTo(px, py);
               }
               aCtx.strokeStyle = arm % 2 === 0 ? 'rgba(255, 212, 162, 0.48)' : 'rgba(130, 36, 16, 0.48)';
-              aCtx.lineWidth = 4.5;
+              aCtx.lineWidth = 4.5 * sx;
               aCtx.stroke();
             }
           }
@@ -348,9 +350,15 @@
       };
 
       // Большой Шторм на видимом боку + 14 малых штормовых овалов вдоль струйных течений
-      drawStormOval(W * 0.61, H * 0.59, 92, 46, true);
+      drawStormOval(W * 0.61, H * 0.59, 92 * sx, 46 * sy, true);
       for (let s = 0; s < 14; s++) {
-        drawStormOval(rng() * W, 60 + rng() * (H - 120), 16 + rng() * 24, 9 + rng() * 12, false);
+        drawStormOval(
+          rng() * W,
+          60 * sy + rng() * (H - 120 * sy),
+          (16 + rng() * 24) * sx,
+          (9 + rng() * 12) * sy,
+          false
+        );
       }
 
       // Мелкомасштабная зернистость атмосферы для фотореализма вблизи
@@ -379,8 +387,9 @@
     },
 
     // 6. Фотореалистичные PBR-текстуры лунного/астероидного камня (Albedo + Sobel Normal + Roughness)
-    createPhotorealisticRockTextures(THREE) {
-      const S = 512;
+    createPhotorealisticRockTextures(THREE, size = 512) {
+      const S = size;
+      const sScale = S / 512;
       const rng = seededRandom(55109);
       const height = new Float32Array(S * S);
 
@@ -393,8 +402,8 @@
       for (let c = 0; c < 180; c++) {
         const cx = rng() * S;
         const cy = rng() * S;
-        const rad = 5 + Math.pow(rng(), 2.3) * 44;
-        const depth = 0.14 + (rad / 49) * 0.28;
+        const rad = Math.max(2, (5 + Math.pow(rng(), 2.3) * 44) * sScale);
+        const depth = 0.14 + (rad / (49 * sScale)) * 0.28;
         const rMax = Math.ceil(rad * 1.35);
 
         for (let dy = -rMax; dy <= rMax; dy++) {
@@ -528,6 +537,96 @@
       normalMap.needsUpdate = true;
 
       return { albedoMap, normalMap, roughnessMap };
+    },
+
+    // 7. Яркая звезда с тонкими оптическими дифракционными лучами (Hubble/JWST)
+    createDiffractionStarTexture(THREE) {
+      const S = 128;
+      const half = S / 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = S;
+      canvas.height = S;
+      const ctx = canvas.getContext('2d');
+
+      // Горизонтальный и вертикальный тонкие лучи дифракции
+      const drawSpike = (isVert) => {
+        ctx.save();
+        ctx.translate(half, half);
+        if (isVert) ctx.rotate(Math.PI / 2);
+        const grad = ctx.createLinearGradient(-half, 0, half, 0);
+        grad.addColorStop(0.0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.32, 'rgba(200,225,255,0.18)');
+        grad.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+        grad.addColorStop(0.68, 'rgba(200,225,255,0.18)');
+        grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+        ctx.scale(1, 0.04);
+        ctx.fillStyle = grad;
+        ctx.fillRect(-half, -half, S, S);
+        ctx.restore();
+      };
+      drawSpike(false);
+      drawSpike(true);
+
+      // Яркое точечное ядро
+      const core = ctx.createRadialGradient(half, half, 0, half, half, half * 0.35);
+      core.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      core.addColorStop(0.18, 'rgba(240, 248, 255, 0.85)');
+      core.addColorStop(0.55, 'rgba(180, 215, 255, 0.16)');
+      core.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+      ctx.fillStyle = core;
+      ctx.fillRect(0, 0, S, S);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    },
+
+    // 8. Далёкая спиральная галактика для глубокого фона космоса
+    createSpiralGalaxyTexture(THREE) {
+      const S = 256;
+      const half = S / 2;
+      const rng = seededRandom(73319);
+      const canvas = document.createElement('canvas');
+      canvas.width = S;
+      canvas.height = S;
+      const ctx = canvas.getContext('2d');
+
+      // Мягкое гало галактики
+      const halo = ctx.createRadialGradient(half, half, 4, half, half, half * 0.92);
+      halo.addColorStop(0.0, 'rgba(255, 232, 196, 0.82)');
+      halo.addColorStop(0.14, 'rgba(220, 198, 175, 0.32)');
+      halo.addColorStop(0.45, 'rgba(120, 155, 225, 0.10)');
+      halo.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, S, S);
+
+      // Два логарифмических спиральных рукава из светящихся пылевых сгустков
+      for (let arm = 0; arm < 2; arm++) {
+        const baseAngle = arm * Math.PI;
+        for (let i = 0; i < 160; i++) {
+          const t = i / 160;
+          const ang = baseAngle + t * Math.PI * 2.35 + (rng() - 0.5) * 0.25;
+          const r = 8 + t * (half * 0.78);
+          const x = half + Math.cos(ang) * r;
+          const y = half + Math.sin(ang) * r;
+          const puffR = 4 + t * 14 + rng() * 6;
+          const alpha = (1 - t) * (0.04 + rng() * 0.06);
+
+          const g = ctx.createRadialGradient(x, y, 0, x, y, puffR);
+          const col = t < 0.3 ? '255, 226, 185' : '155, 195, 255';
+          g.addColorStop(0.0, `rgba(${col}, ${alpha})`);
+          g.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, puffR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
     }
   };
 })();

@@ -243,6 +243,90 @@ function setLoaderProgress(percent, statusText) {
 const yieldUI = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
 // ============================================================================
+// АВТОДЕТЕКТ ПРОИЗВОДИТЕЛЬНОСТИ УСТРОЙСТВА (High / Medium / Low)
+// На мощных устройствах — 100% максимальное качество, на слабых — плавные 60 FPS
+// ============================================================================
+function detectQualityProfile(renderer) {
+  let gpuName = '';
+  try {
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) {
+      gpuName = (gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase();
+    }
+  } catch (e) {}
+
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = navigator.deviceMemory || 8;
+  const isMobile = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+
+  const isWeakGPU =
+    /swiftshader|llvmpipe|software|mali-4|mali-t|adreno 3|adreno 4|powervr|intel hd graphics 4|uhd graphics 600|uhd graphics 605/.test(gpuName);
+  const isDedicatedGPU =
+    /rtx|gtx|radeon rx|radeon pro|apple m[1-9]|apple gpu|arc |quadro/.test(gpuName);
+
+  let tier = 'medium';
+  if (isWeakGPU || (isMobile && (cores <= 4 || mem <= 3)) || mem <= 2 || cores <= 2) {
+    tier = 'low';
+  } else if (isDedicatedGPU || (!isMobile && cores >= 6 && mem >= 8)) {
+    tier = 'high';
+  }
+
+  const profiles = {
+    high: {
+      tier: 'high',
+      maxDpr: 2,
+      useBloom: true,
+      gasSize: [1536, 768],
+      rockSize: 512,
+      moonSegs: 48,
+      giantSegs: 96,
+      ringCounts: [55, 240, 245],
+      ringDetail: 3,
+      ringDust: 1500,
+      debrisCount: 52,
+      shardDetail: 4,
+      starCounts: [2400, 720, 120],
+      fastShader: 0.0
+    },
+    medium: {
+      tier: 'medium',
+      maxDpr: 1.5,
+      useBloom: true,
+      gasSize: [1024, 512],
+      rockSize: 384,
+      moonSegs: 36,
+      giantSegs: 72,
+      ringCounts: [32, 130, 140],
+      ringDetail: 2,
+      ringDust: 900,
+      debrisCount: 36,
+      shardDetail: 3,
+      starCounts: [1600, 480, 80],
+      fastShader: 0.0
+    },
+    low: {
+      tier: 'low',
+      maxDpr: 1.15,
+      useBloom: false,
+      gasSize: [768, 384],
+      rockSize: 256,
+      moonSegs: 28,
+      giantSegs: 56,
+      ringCounts: [20, 75, 75],
+      ringDetail: 2,
+      ringDust: 500,
+      debrisCount: 24,
+      shardDetail: 3,
+      starCounts: [1000, 320, 50],
+      fastShader: 1.0
+    }
+  };
+
+  return profiles[tier];
+}
+
+// ============================================================================
 // ИНИЦИАЛИЗАЦИЯ СЦЕНЫ
 // ============================================================================
 async function initCosmicBio() {
@@ -257,8 +341,13 @@ async function initCosmicBio() {
     antialias: true,
     powerPreference: 'high-performance'
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const quality = detectQualityProfile(renderer);
+  let bloomActive = quality.useBloom;
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.maxDpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   container.appendChild(renderer.domElement);
@@ -307,12 +396,14 @@ async function initCosmicBio() {
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
 
-  // Процедурные текстуры высокого разрешения
+  // Процедурные текстуры (масштаб зависит от мощности устройства)
   const sharpStarTex = TEX.createSharpStarTexture(THREE);
+  const diffStarTex = TEX.createDiffractionStarTexture(THREE);
+  const galaxyTex = TEX.createSpiralGalaxyTexture(THREE);
   const dustCloudTex = TEX.createDustCloudTexture(THREE);
   const flareTex = TEX.createAnamorphicFlareTexture(THREE);
-  const gasTextures = TEX.createGasGiantTextures(THREE);
-  const rockTextures = TEX.createPhotorealisticRockTextures(THREE);
+  const gasTextures = TEX.createGasGiantTextures(THREE, quality.gasSize[0], quality.gasSize[1]);
+  const rockTextures = TEX.createPhotorealisticRockTextures(THREE, quality.rockSize);
 
   setLoaderProgress(58, 'LOADING AVATAR & SCENE');
   await yieldUI();
@@ -384,10 +475,82 @@ async function initCosmicBio() {
     return new THREE.Points(geo, mat);
   }
 
-  const starsDeep = createStarLayer(2200, 48, 95, 0.14, 0.65);
-  const starsMid = createStarLayer(650, 26, 52, 0.22, 0.85);
-  const starsBright = createStarLayer(110, 18, 36, 0.34, 0.96);
+  const starsDeep = createStarLayer(quality.starCounts[0], 48, 95, 0.14, 0.65);
+  const starsMid = createStarLayer(quality.starCounts[1], 26, 52, 0.22, 0.85);
+  const starsBright = createStarLayer(quality.starCounts[2], 18, 36, 0.34, 0.96);
   scene.add(starsDeep, starsMid, starsBright);
+
+  // Далёкие спиральные галактики на заднем плане
+  const galaxyConfigs = [
+    { pos: [15.5, 9.2, -58], scale: [14, 8.2, 1], rot: 0.42, opacity: 0.34 },
+    { pos: [21.0, -11.5, -72], scale: [10, 5.6, 1], rot: -0.68, opacity: 0.24 }
+  ];
+  galaxyConfigs.forEach((gc) => {
+    const gMat = new THREE.SpriteMaterial({
+      map: galaxyTex,
+      transparent: true,
+      opacity: gc.opacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    gMat.rotation = gc.rot;
+    const gSprite = new THREE.Sprite(gMat);
+    gSprite.position.set(...gc.pos);
+    gSprite.scale.set(...gc.scale);
+    scene.add(gSprite);
+  });
+
+  // 18 ярких звёзд с тонкими дифракционными лучами и мягким мерцанием
+  const heroStars = [];
+  const heroColors = ['#ffffff', '#cfe2ff', '#ffe2bd', '#ffd2a6'];
+  for (let i = 0; i < 18; i++) {
+    const hMat = new THREE.SpriteMaterial({
+      map: diffStarTex,
+      color: new THREE.Color(heroColors[i % heroColors.length]),
+      transparent: true,
+      opacity: 0.55 + Math.random() * 0.35,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const hSprite = new THREE.Sprite(hMat);
+    hSprite.position.set(
+      (Math.random() - 0.35) * 62,
+      (Math.random() - 0.5) * 42,
+      -(40 + Math.random() * 35)
+    );
+    const sz = 0.9 + Math.random() * 1.4;
+    hSprite.scale.setScalar(sz);
+    scene.add(hSprite);
+    heroStars.push({
+      sprite: hSprite,
+      baseOpacity: 0.42 + Math.random() * 0.45,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.8 + Math.random() * 1.6
+    });
+  }
+
+  // Редкая далёкая падающая звезда на заднем плане (один переиспользуемый меш)
+  const shootGeo = new THREE.BufferGeometry();
+  shootGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const shootMat = new THREE.LineBasicMaterial({
+    color: new THREE.Color('#dceaff'),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const shootingStarLine = new THREE.Line(shootGeo, shootMat);
+  shootingStarLine.visible = false;
+  scene.add(shootingStarLine);
+
+  const shootState = {
+    active: false,
+    timer: 3.5 + Math.random() * 4.0,
+    age: 0,
+    dur: 0.65,
+    start: new THREE.Vector3(),
+    dir: new THREE.Vector3()
+  };
 
   // --------------------------------------------------------------------------
   // 2. МАССИВНЫЙ ГАЗОВЫЙ ГИГАНТ СЛЕВА + ОРАНЖЕВЫЙ ПОЯС С ТЕНЬЮ + ДАЛЬНИЕ ПЛАНЕТЫ
@@ -425,7 +588,7 @@ async function initCosmicBio() {
   };
 
   const gasGiant = new THREE.Mesh(
-    new THREE.SphereGeometry(giantRadius, 96, 96),
+    new THREE.SphereGeometry(giantRadius, quality.giantSegs, quality.giantSegs),
     new THREE.ShaderMaterial({
       vertexShader: SHADERS.gasGiantVertex,
       fragmentShader: SHADERS.gasGiantFragment,
@@ -490,9 +653,9 @@ async function initCosmicBio() {
   });
 
   const ringTiers = [
-    { count: 55, seed: 19.7, minScale: 1.7, maxScale: 3.5, zSpread: 0.24 },
-    { count: 240, seed: 71.3, minScale: 0.72, maxScale: 1.55, zSpread: 0.30 },
-    { count: 245, seed: 143.9, minScale: 0.38, maxScale: 0.85, zSpread: 0.34 }
+    { count: quality.ringCounts[0], seed: 19.7, minScale: 1.7, maxScale: 3.5, zSpread: 0.24 },
+    { count: quality.ringCounts[1], seed: 71.3, minScale: 0.72, maxScale: 1.55, zSpread: 0.30 },
+    { count: quality.ringCounts[2], seed: 143.9, minScale: 0.38, maxScale: 0.85, zSpread: 0.34 }
   ];
 
   const beltGroups = [];
@@ -500,7 +663,7 @@ async function initCosmicBio() {
   const beltColor = new THREE.Color();
 
   ringTiers.forEach((tier) => {
-    const geo = createJaggedShardGeometry(0.068, tier.seed, 3);
+    const geo = createJaggedShardGeometry(0.068, tier.seed, quality.ringDetail);
     const inst = new THREE.InstancedMesh(geo, rockPBRMat, tier.count);
     const particles = [];
 
@@ -533,8 +696,8 @@ async function initCosmicBio() {
     beltGroups.push({ inst, particles, count: tier.count });
   });
 
-  // 1500 мелких солнечных пылинок и ледяных кристаллов в диске кольца
-  const ringDustCount = 1500;
+  // Солнечные пылинки и ледяные кристаллы в диске кольца
+  const ringDustCount = quality.ringDust;
   const ringDustGeo = new THREE.BufferGeometry();
   const ringDustPos = new Float32Array(ringDustCount * 3);
   const ringDustCol = new Float32Array(ringDustCount * 3);
@@ -616,6 +779,7 @@ async function initCosmicBio() {
     uTime: { value: 0 },
     uHover: { value: 0 },
     uTotalDamage: { value: 0 },
+    uFastMode: { value: quality.fastShader },
     uImpacts: { value: impactSlots }
   };
 
@@ -640,7 +804,7 @@ async function initCosmicBio() {
 
   // Внешняя кора спутника с DoubleSide, чтобы были видны толщина сколов и глубина дыр
   const moonMesh = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(moonRadius, 48),
+    new THREE.IcosahedronGeometry(moonRadius, quality.moonSegs),
     new THREE.ShaderMaterial({
       vertexShader: SHADERS.moonVertex,
       fragmentShader: SHADERS.moonFragment,
@@ -1118,13 +1282,14 @@ async function initCosmicBio() {
   function prewarmShatterAssets() {
     const socials = CFG.socials || [];
     socials.forEach((social, index) => {
-      const shardGeo = createJaggedShardGeometry(0.56, 104.3 + index * 23.7, 4);
+      const shardGeo = createJaggedShardGeometry(0.56, 104.3 + index * 23.7, quality.shardDetail);
       const accentCol = new THREE.Color(social.accent || '#ffffff');
       const shardUniforms = {
         uHeat: { value: 1.0 },
         uHover: { value: 0.0 },
         uAccentColor: { value: accentCol },
-        uSeed: { value: 3.1 + index * 5.7 }
+        uSeed: { value: 3.1 + index * 5.7 },
+        uFastMode: { value: quality.fastShader }
       };
 
       const shardMat = new THREE.ShaderMaterial({
@@ -1174,7 +1339,7 @@ async function initCosmicBio() {
       sharedDebrisGeos.push(createJaggedShardGeometry(0.11, 400 + g * 19.3, 2));
     }
 
-    const debrisCount = 52;
+    const debrisCount = quality.debrisCount;
     for (let i = 0; i < debrisCount; i++) {
       const scaleFactor = 0.48 + Math.random() * 1.15;
       const geo = sharedDebrisGeos[i % sharedDebrisGeos.length];
@@ -1462,7 +1627,7 @@ async function initCosmicBio() {
   });
 
   // --------------------------------------------------------------------------
-  // 6. ГЛАВНЫЙ ЦИКЛ РЕНДЕРИНГА И ФИЗИКИ НЕВЕСОМОСТИ
+  // 6. ГЛАВНЫЙ ЦИКЛ РЕНДЕРИНГА, АВТО-СТРАХОВКА FPS И ФИЗИКА НЕВЕСОМОСТИ
   // --------------------------------------------------------------------------
   const clock = new THREE.Clock();
   const projVec = new THREE.Vector3();
@@ -1471,11 +1636,85 @@ async function initCosmicBio() {
   const tmpDesiredPos = new THREE.Vector3();
   const tmpInstVel = new THREE.Vector3();
 
+  let fpsAccumTime = 0;
+  let fpsFrameCount = 0;
+  let perfChecked = quality.tier === 'low';
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      clock.getDelta();
+    }
+  });
+
   function animate() {
     requestAnimationFrame(animate);
+    if (document.hidden) return;
 
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
+
+    // Автоматическая страховка FPS для слабых устройств
+    if (!perfChecked && dt > 0) {
+      fpsAccumTime += dt;
+      fpsFrameCount++;
+      if (fpsAccumTime >= 2.5) {
+        const avgFps = fpsFrameCount / fpsAccumTime;
+        if (avgFps < 26) {
+          renderer.setPixelRatio(1);
+          composer.setSize(window.innerWidth, window.innerHeight);
+          bloomPass.setSize(window.innerWidth, window.innerHeight);
+          if (avgFps < 22) {
+            bloomActive = false;
+            moonUniforms.uFastMode.value = 1.0;
+            for (let i = 0; i < socialShards.length; i++) {
+              socialShards[i].uniforms.uFastMode.value = 1.0;
+            }
+          }
+        }
+        perfChecked = true;
+      }
+    }
+
+    // Мерцание ярких звёзд с дифракционными лучами
+    for (let i = 0; i < heroStars.length; i++) {
+      const hs = heroStars[i];
+      hs.sprite.material.opacity = hs.baseOpacity * (0.78 + 0.22 * Math.sin(elapsed * hs.speed + hs.phase));
+    }
+
+    // Редкая далёкая падающая звезда
+    if (!shootState.active) {
+      shootState.timer -= dt;
+      if (shootState.timer <= 0) {
+        shootState.active = true;
+        shootState.age = 0;
+        shootState.start.set(4 + Math.random() * 18, 6 + Math.random() * 10, -36);
+        shootState.dir.set(-14 - Math.random() * 8, -7 - Math.random() * 5, 0);
+        shootingStarLine.visible = true;
+      }
+    } else {
+      shootState.age += dt;
+      const p = shootState.age / shootState.dur;
+      if (p >= 1) {
+        shootState.active = false;
+        shootState.timer = 5.0 + Math.random() * 4.5;
+        shootingStarLine.visible = false;
+      } else {
+        const arr = shootingStarLine.geometry.attributes.position.array;
+        const headX = shootState.start.x + shootState.dir.x * p;
+        const headY = shootState.start.y + shootState.dir.y * p;
+        const tailP = Math.max(0, p - 0.18);
+        const tailX = shootState.start.x + shootState.dir.x * tailP;
+        const tailY = shootState.start.y + shootState.dir.y * tailP;
+        arr[0] = tailX;
+        arr[1] = tailY;
+        arr[2] = shootState.start.z;
+        arr[3] = headX;
+        arr[4] = headY;
+        arr[5] = shootState.start.z;
+        shootingStarLine.geometry.attributes.position.needsUpdate = true;
+        shootingStarLine.material.opacity = Math.sin(p * Math.PI) * 0.72;
+      }
+    }
 
     skyUniforms.uTime.value = elapsed;
     giantUniforms.uTime.value = elapsed;
@@ -2288,7 +2527,11 @@ async function initCosmicBio() {
       }
     }
 
-    composer.render();
+    if (bloomActive) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
   }
 
   animate();
