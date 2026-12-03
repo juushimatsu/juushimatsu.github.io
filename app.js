@@ -262,14 +262,13 @@ function detectQualityProfile(renderer) {
 
   const isWeakGPU =
     /swiftshader|llvmpipe|software|mali-4|mali-t|adreno 3|adreno 4|powervr|intel hd graphics 4|uhd graphics 600|uhd graphics 605/.test(gpuName);
-  const isDedicatedGPU =
-    /rtx|gtx|radeon rx|radeon pro|apple m[1-9]|apple gpu|arc |quadro/.test(gpuName);
 
-  let tier = 'medium';
+  // Все десктопные ПК получают 100% High качество (кроме явного программного рендера / <=2 ядер)
+  let tier = 'high';
   if (isWeakGPU || (isMobile && (cores <= 4 || mem <= 3)) || mem <= 2 || cores <= 2) {
     tier = 'low';
-  } else if (isDedicatedGPU || (!isMobile && cores >= 6 && mem >= 8)) {
-    tier = 'high';
+  } else if (isMobile) {
+    tier = 'medium';
   }
 
   const profiles = {
@@ -480,6 +479,57 @@ async function initCosmicBio() {
   const starsBright = createStarLayer(quality.starCounts[2], 18, 36, 0.34, 0.96);
   scene.add(starsDeep, starsMid, starsBright);
 
+  // Чёткий звёздный пояс Млечного Пути из тысяч тончайших точечных звёзд (без квадратных шумов!)
+  function createMilkyWayStarBand(count) {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const palette = [
+      new THREE.Color('#eef4ff'),
+      new THREE.Color('#c8dcff'),
+      new THREE.Color('#ffe8cf'),
+      new THREE.Color('#d8c8ff')
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const u = (Math.random() - 0.45) * 115;
+      const spread = ((Math.random() + Math.random() + Math.random()) / 3 - 0.5) * 26;
+      const x = u;
+      const y = 0.56 * u - 0.14 * 50 + spread;
+      const z = -(52 + Math.random() * 44);
+
+      pos[i * 3] = x;
+      pos[i * 3 + 1] = y;
+      pos[i * 3 + 2] = z;
+
+      const c = palette[Math.floor(Math.random() * palette.length)];
+      const b = 0.32 + Math.random() * 0.68;
+      col[i * 3] = c.r * b;
+      col[i * 3 + 1] = c.g * b;
+      col[i * 3 + 2] = c.b * b;
+    }
+
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+
+    return new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        size: 0.085,
+        map: sharpStarTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+  }
+
+  const mwCount = quality.tier === 'high' ? 2600 : quality.tier === 'medium' ? 1400 : 700;
+  const milkyWayStars = createMilkyWayStarBand(mwCount);
+  scene.add(milkyWayStars);
+
   // Далёкие спиральные галактики на заднем плане
   const galaxyConfigs = [
     { pos: [15.5, 9.2, -58], scale: [14, 8.2, 1], rot: 0.42, opacity: 0.34 },
@@ -560,7 +610,7 @@ async function initCosmicBio() {
 
   const giantPos = new THREE.Vector3(-8.85, -0.1, -4.5);
   const giantRadius = 6.8;
-  const giantSunDir = new THREE.Vector3(0.92, 0.08, 0.38).normalize();
+  const giantSunDir = new THREE.Vector3(0.96, 0.14, 0.22).normalize();
 
   // Ориентация кольца гиганта строго по дуге слева
   const ringSystem = new THREE.Group();
@@ -606,7 +656,7 @@ async function initCosmicBio() {
       uniforms: {
         uColor: { value: new THREE.Color('#ff7b24') },
         uSunDir: { value: giantSunDir },
-        uIntensity: { value: 0.92 }
+        uIntensity: { value: 0.48 }
       },
       side: THREE.BackSide,
       transparent: true,
@@ -1627,7 +1677,7 @@ async function initCosmicBio() {
   });
 
   // --------------------------------------------------------------------------
-  // 6. ГЛАВНЫЙ ЦИКЛ РЕНДЕРИНГА, АВТО-СТРАХОВКА FPS И ФИЗИКА НЕВЕСОМОСТИ
+  // 6. ГЛАВНЫЙ ЦИКЛ РЕНДЕРИНГА И ФИЗИКИ НЕВЕСОМОСТИ
   // --------------------------------------------------------------------------
   const clock = new THREE.Clock();
   const projVec = new THREE.Vector3();
@@ -1635,10 +1685,6 @@ async function initCosmicBio() {
   const tmpRelVel = new THREE.Vector3();
   const tmpDesiredPos = new THREE.Vector3();
   const tmpInstVel = new THREE.Vector3();
-
-  let fpsAccumTime = 0;
-  let fpsFrameCount = 0;
-  let perfChecked = quality.tier === 'low';
 
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
@@ -1652,28 +1698,6 @@ async function initCosmicBio() {
 
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
-
-    // Автоматическая страховка FPS для слабых устройств
-    if (!perfChecked && dt > 0) {
-      fpsAccumTime += dt;
-      fpsFrameCount++;
-      if (fpsAccumTime >= 2.5) {
-        const avgFps = fpsFrameCount / fpsAccumTime;
-        if (avgFps < 26) {
-          renderer.setPixelRatio(1);
-          composer.setSize(window.innerWidth, window.innerHeight);
-          bloomPass.setSize(window.innerWidth, window.innerHeight);
-          if (avgFps < 22) {
-            bloomActive = false;
-            moonUniforms.uFastMode.value = 1.0;
-            for (let i = 0; i < socialShards.length; i++) {
-              socialShards[i].uniforms.uFastMode.value = 1.0;
-            }
-          }
-        }
-        perfChecked = true;
-      }
-    }
 
     // Мерцание ярких звёзд с дифракционными лучами
     for (let i = 0; i < heroStars.length; i++) {

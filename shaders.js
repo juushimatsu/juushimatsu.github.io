@@ -136,22 +136,19 @@
       void main() {
         vec3 dir = normalize(vWorldDir);
         float galacticPlane = exp(-safePow((dir.y * 0.85 - dir.x * 0.48 + 0.12) * 3.0, 2.0));
-        float warp = fbm3Low(dir * 2.4 + vec3(0.0, uTime * 0.002, 0.0));
-        float dust = fbm3(dir * 4.5 + vec3(warp * 1.4));
-        float fineDust = fbm3Low(dir * 10.5 - vec3(warp * 2.1));
-        float darkRift = smoothstep(0.36, 0.72, fbm3Low(dir * 6.4 - vec3(warp)));
+        float warp = fbm3Low(dir * 2.2 + vec3(0.0, uTime * 0.002, 0.0));
+        float dust = fbm3(dir * 3.8 + vec3(warp * 1.2));
+        float fineDust = fbm3Low(dir * 7.5 - vec3(warp * 1.6));
+        float darkRift = smoothstep(0.36, 0.72, fbm3Low(dir * 5.2 - vec3(warp)));
 
-        vec3 deepVoid = vec3(0.003, 0.004, 0.008);
-        vec3 sapphireBand = vec3(0.018, 0.036, 0.075) * galacticPlane * safePow(dust, 1.75) * (1.0 - darkRift * 0.68);
-        vec3 violetWisp = vec3(0.042, 0.016, 0.058) * galacticPlane * safePow(fineDust, 2.6) * (1.0 - darkRift * 0.5);
+        vec3 deepVoid = vec3(0.0025, 0.0035, 0.0065);
+        vec3 sapphireBand = vec3(0.012, 0.022, 0.048) * galacticPlane * safePow(dust, 1.8) * (1.0 - darkRift * 0.68);
+        vec3 violetWisp = vec3(0.022, 0.009, 0.032) * galacticPlane * safePow(fineDust, 2.4) * (1.0 - darkRift * 0.5);
 
         float leftGlow = smoothstep(0.25, -0.9, dir.x) * smoothstep(-0.7, 0.5, dir.y);
-        vec3 amberNebula = vec3(0.068, 0.026, 0.010) * safePow(warp, 2.4) * leftGlow;
+        vec3 amberNebula = vec3(0.048, 0.018, 0.007) * safePow(warp, 2.4) * leftGlow;
 
-        float starCloud = safePow(noise3(dir * 48.0), 9.0) * galacticPlane * (1.0 - darkRift * 0.7) * 0.24;
-        vec3 starShimmer = vec3(0.75, 0.85, 1.0) * starCloud;
-
-        vec3 col = clamp(deepVoid + sapphireBand + violetWisp + amberNebula + starShimmer, vec3(0.0), vec3(10.0));
+        vec3 col = clamp(deepVoid + sapphireBand + violetWisp + amberNebula, vec3(0.0), vec3(10.0));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -230,7 +227,7 @@
         vec3 upRef = abs(baseN.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
         vec3 T = normalize(cross(upRef, baseN));
         vec3 B = normalize(cross(baseN, T));
-        vec3 N = normalize(baseN + T * ((hC - hU) * 1.9) + B * ((hC - hV) * 1.9));
+        vec3 N = normalize(baseN + T * ((hC - hU) * 2.6) + B * ((hC - hV) * 2.6));
 
         // 3. Реальная полосатая тень, которую кольца отбрасывают на облака гиганта
         float ringShadow = 1.0;
@@ -254,19 +251,19 @@
 
         // 4. Освещение, закат на терминаторе и многослойная атмосфера Rayleigh/Mie
         float ndl = dot(N, L);
-        float diffuse = smoothstep(-0.14, 0.68, ndl) * ringShadow;
-        float terminatorSunset = exp(-safePow((ndl + 0.02) * 5.2, 2.0)) * 0.44 * ringShadow;
+        float diffuse = smoothstep(-0.06, 0.72, ndl) * ringShadow;
+        float terminatorSunset = exp(-safePow((ndl + 0.02) * 5.2, 2.0)) * 0.36 * ringShadow;
 
         float ndv = clamp(dot(baseN, V), 0.0, 1.0);
         float fresnel = safePow(1.0 - ndv, 3.8);
         float horizonGlow = safePow(1.0 - ndv, 9.2);
-        float sunMask = smoothstep(-0.26, 0.54, dot(baseN, L));
+        float sunMask = smoothstep(-0.22, 0.54, dot(baseN, L));
 
-        vec3 atmoScatter = vec3(1.0, 0.48, 0.14) * fresnel * (0.20 + 1.38 * sunMask);
-        vec3 razorRim = mix(vec3(1.0, 0.74, 0.38), vec3(0.86, 0.92, 1.0), 0.25) * horizonGlow * (0.38 + 1.25 * sunMask);
-        vec3 sunsetGlow = vec3(0.90, 0.30, 0.07) * terminatorSunset;
+        vec3 atmoScatter = vec3(1.0, 0.44, 0.11) * fresnel * (0.12 + 0.68 * sunMask);
+        vec3 razorRim = mix(vec3(1.0, 0.68, 0.30), vec3(0.86, 0.92, 1.0), 0.2) * horizonGlow * (0.20 + 0.58 * sunMask);
+        vec3 sunsetGlow = vec3(0.88, 0.28, 0.06) * terminatorSunset;
 
-        vec3 col = albedo * (0.015 + diffuse * 0.94) + sunsetGlow + atmoScatter + razorRim;
+        vec3 col = albedo * (0.008 + diffuse * 0.90) + sunsetGlow + atmoScatter + razorRim;
         col = clamp(col, vec3(0.0), vec3(10.0));
         gl_FragColor = vec4(col, 1.0);
       }
