@@ -610,7 +610,7 @@ async function initCosmicBio() {
 
   const giantPos = new THREE.Vector3(-8.85, -0.1, -4.5);
   const giantRadius = 6.8;
-  const giantSunDir = new THREE.Vector3(0.94, 0.16, -0.28).normalize();
+  const giantSunDir = new THREE.Vector3(0.92, 0.08, 0.38).normalize();
 
   // Ориентация кольца гиганта строго по дуге слева
   const ringSystem = new THREE.Group();
@@ -656,7 +656,7 @@ async function initCosmicBio() {
       uniforms: {
         uColor: { value: new THREE.Color('#ff7b24') },
         uSunDir: { value: giantSunDir },
-        uIntensity: { value: 0.48 }
+        uIntensity: { value: 0.92 }
       },
       side: THREE.BackSide,
       transparent: true,
